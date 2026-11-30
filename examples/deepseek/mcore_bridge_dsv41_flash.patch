@@ -1,0 +1,106 @@
+diff --git a/src/mcore_bridge/model/gpts/deepseek_v4.py b/src/mcore_bridge/model/gpts/deepseek_v4.py
+index 386e70e..9200b32 100644
+--- a/src/mcore_bridge/model/gpts/deepseek_v4.py
++++ b/src/mcore_bridge/model/gpts/deepseek_v4.py
+@@ -148,9 +148,18 @@ class DSv4HybridSelfAttention(McoreDSv4HybridSelfAttention):
+         # Attention heads [s, b, n*h]
+         assert (hidden_states.ndim == 3), f"hidden_states should be 3D, [s, b, n*h], got {hidden_states.ndim}D"
+         if packed_seq_params is not None:
+-            assert (getattr(packed_seq_params, 'local_cp_size', None)
+-                    is None), 'dynamic_context_parallel is not supported with MLA yet and is planned for future. \
+-            Please disable dynamic_context_parallel.'
++            # A PP receiver rebuilds PackedSeqParams from the CSA2 pipeline payload
++            # (CSA2PipelinePayload.restore), encoding the *static* CP layout as
++            # local_cp_size == cp_group.size() plus an explicit cp_group. The CSA2
++            # core attention and build_csa2_thd_layout both accept that form
++            # (csa2_pipeline.py / thd_utils.py allow local_cp_size in (None, cp_size)),
++            # so only a genuinely dynamic (smaller) CP group is unsupported here.
++            _dsv4_local_cp_size = getattr(packed_seq_params, 'local_cp_size', None)
++            _dsv4_cp_group = getattr(packed_seq_params, 'cp_group', None)
++            assert _dsv4_local_cp_size is None or (
++                _dsv4_cp_group is not None and _dsv4_local_cp_size == _dsv4_cp_group.size()
++            ), ('dynamic_context_parallel is not supported with MLA yet and is planned for '
++                'future. Please disable dynamic_context_parallel.')
+ 
+         assert (inference_context is None
+                 and inference_params is None), 'Inference is not supported for DSv4HybridSelfAttention.'
+diff --git a/src/mcore_bridge/model/mm_gpts/deepseek_v41.py b/src/mcore_bridge/model/mm_gpts/deepseek_v41.py
+index 512fad8..00bf790 100644
+--- a/src/mcore_bridge/model/mm_gpts/deepseek_v41.py
++++ b/src/mcore_bridge/model/mm_gpts/deepseek_v41.py
+@@ -1007,6 +1007,67 @@ class DeepseekV41Loader(DeepseekV4Loader):
+         looked up unchanged."""
+         return tuple(2 * layer_id + 1 for layer_id in hf_layer_ids)
+ 
++    @staticmethod
++    def _translate_first_last_split(cfg) -> None:
++        """Rewrite ``num_layers_in_first/last_pipeline_stage`` as explicit '|' segments.
++
++        ``select_pipeline_segment`` rejects a pattern that carries both pipe separators and
++        first/last stage counts, while ``_segment_main_pattern`` leaves an explicit
++        first/last layout unsegmented; the CSA2 pipeline planner
++        (``CSA2HybridAdapter.configure_distributed_pipeline``) needs exactly
++        ``pp_size * vp_size`` pipe-delimited segments. So convert the counts here, using the
++        same arithmetic as ``select_pipeline_segment``'s pipe-free first/last path, and clear
++        the counts on the hybrid config copy so nothing downstream sees both.
++        """
++        first_set = cfg.num_layers_in_first_pipeline_stage is not None
++        last_set = cfg.num_layers_in_last_pipeline_stage is not None
++        if not first_set and not last_set:
++            return
++        pattern = cfg.hybrid_layer_pattern or ''
++        if '|' in pattern:
++            raise ValueError('num_layers_in_first_pipeline_stage / '
++                             'num_layers_in_last_pipeline_stage cannot be combined with pipe '
++                             'separators in the hybrid layer pattern.')
++        stages = cfg.pipeline_model_parallel_size
++        vp_size = cfg.virtual_pipeline_model_parallel_size or 1
++        if vp_size > 1:
++            raise ValueError('DeepSeek-V4.1 translates num_layers_in_first/last_pipeline_stage '
++                             'into explicit pipe segments and does not support virtual pipeline '
++                             'stages on that path; describe the layout with "|" segments in '
++                             'the hybrid layer pattern instead.')
++        if stages <= 1:
++            # A single pipeline stage ignores the counts; drop them.
++            for name in ('num_layers_in_first_pipeline_stage',
++                         'num_layers_in_last_pipeline_stage',
++                         'first_pipeline_num_layers', 'last_pipeline_num_layers'):
++                if hasattr(cfg, name):
++                    setattr(cfg, name, None)
++            return
++        first = cfg.num_layers_in_first_pipeline_stage or 0
++        last = cfg.num_layers_in_last_pipeline_stage or 0
++        middle_stages = stages - int(first_set) - int(last_set)
++        middle_layers = len(pattern) - first - last
++        if middle_stages <= 0 or middle_layers <= 0 or middle_layers % middle_stages:
++            raise ValueError(
++                f'Cannot split {len(pattern)} hybrid sublayers over {stages} pipeline stages '
++                f'with first={first} and last={last}: the {middle_layers} middle sublayers '
++                f'must be evenly divisible by {middle_stages} middle stages.')
++        per_middle = middle_layers // middle_stages
++        counts = [first] if first_set else []
++        counts += [per_middle] * middle_stages
++        if last_set:
++            counts.append(last)
++        segments, offset = [], 0
++        for count in counts:
++            segments.append(pattern[offset:offset + count])
++            offset += count
++        cfg.hybrid_layer_pattern = '|'.join(segments)
++        for name in ('num_layers_in_first_pipeline_stage',
++                     'num_layers_in_last_pipeline_stage',
++                     'first_pipeline_num_layers', 'last_pipeline_num_layers'):
++            if hasattr(cfg, name):
++                setattr(cfg, name, None)
++
+     def _build_hybrid_config(self):
+         # Shallow copy + per-field reassignment (mirrors ``get_dspark_layer_spec``); every field
+         # written below is replaced by a fresh object, so the original config is never mutated.
+@@ -1029,6 +1090,7 @@ class DeepseekV41Loader(DeepseekV4Loader):
+         # HybridStack picks E/- from the pattern; keep moe_layer_freq consistent with the doubled
+         # space so any layer-count validation that reads it still agrees with num_layers.
+         cfg.moe_layer_freq = [1 if symbol == 'E' else 0 for symbol in derived.hybrid_layer_pattern]
++        self._translate_first_last_split(cfg)
+         # Autoregressive MTP does not apply to V4.1: the parser never sets ``mtp_num_layers``
+         # (it maps ``num_nextn_predict_layers`` to ``dspark_num_layers`` instead), and the
+         # ``mtp.*`` checkpoint keys are the DSpark draft stack (attached in ``build_model``).

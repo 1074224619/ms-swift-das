@@ -89,7 +89,7 @@ docker run -it \
 dsv4需要特定版本的megatron-lm
 
 1. 获取代码 `git clone --branch dsv41-pr7224-engram-local https://github.com/tastelikefeet/Megatron-LM.git`
-2. 在megatron-lm上打patch, 加入hcu特有的融合算子, 见下方「HCU 融合算子 patch」
+2. 在megatron-lm和mcore-bridge上打patch, 加入hcu特有的融合算子, 见下方「HCU 融合算子 patch」
 3. 配置python路径: 在rcclenv.sh中可以将新的megatron-lm路径加进去: `export PYTHONPATH=path/to/Megatron-LM:$PYTHONPATH`
 
 ### HCU 融合算子 patch
@@ -99,11 +99,15 @@ dsv4需要特定版本的megatron-lm
 | patch | 作用 | 文件数|
 |---|---|---|
 | `megatron_local_changes.patch` | 把 DSA 稀疏注意力的融合 kernel 后端从 cudnn-frontend 换成 HCU 的 `hip_dsa`, 把 DSv4.1 的 mHC 融合算子接入 HCU 的 `fused_mhc`, optim和rope用到的一些shape修复| 11 |
+| `mcore_bridge_dsv41_flash.patch` | 把 dsv4 和 dsv4.1 对 dynamic_context_parallel的限制, 并且暴露非均匀切分的pp接口 | 2 |
 
 ```bash
 cd path/to/Megatron-LM      # dsv41-pr7224-engram-local
 git apply --check path/to/ms-swift-das/examples/deepseek/megatron_local_changes.patch
 git apply         path/to/ms-swift-das/examples/deepseek/megatron_local_changes.patch
+cd 3rdparty/mcore-bridge
+git apply --check path/to/ms-swift-das/examples/deepseek/mcore_bridge_dsv41_flash.patch
+git apply         path/to/ms-swift-das/examples/deepseek/mcore_bridge_dsv41_flash.patch
 ```
 
 **训练时需打开对应开关**（ms-swift 默认关闭，不打开的话 patch 不生效）：
