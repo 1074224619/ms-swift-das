@@ -1,0 +1,6 @@
+[submodule "3rdparty/ms-swift"]
+	path = 3rdparty/ms-swift
+	url = https://github.com/modelscope/ms-swift.git
+[submodule "3rdparty/mcore-bridge"]
+	path = 3rdparty/mcore-bridge
+	url = https://github.com/modelscope/mcore-bridge.git
