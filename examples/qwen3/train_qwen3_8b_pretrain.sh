@@ -22,22 +22,7 @@ export NVTE_USE_HIPBLASLT_GROUPEDGEMM=1
 echo "[qwen3-8b-pretrain] model=${MODEL} nodes=${NNODES} TP=2 CP=1 PP=1 EP=1 MBS=1 GBS=32"
 
 rm -rf ${OUTPUT_DIR}
-python3 - <<'PY'
-import swift.megatron.trainers.base as m
-p = m.__file__
-s = open(p).read()
-old = """        if args.mcore_model is None:
-            self.bridge.load_weights(models, args.model_dir)"""
-new = """        if args.mcore_model is None and not args.perform_initialization:
-            self.bridge.load_weights(models, args.model_dir)"""
-if old in s:
-    open(p, 'w').write(s.replace(old, new, 1))
-    print('[patch]', p)
-else:
-    print('[patch] no change:', p)
-PY
 
-# PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True' \
 NNODES=${NNODES} \
 NODE_RANK=${NODE_RANK} \
 MASTER_ADDR=${MASTER_ADDR} \

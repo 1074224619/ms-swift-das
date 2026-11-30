@@ -28,7 +28,6 @@ export HSA_NO_SCRATCH_RECLAIM=1
 
 echo "[qwen3-32b-sft] model=${MODEL} nodes=${NNODES} TP=4 CP=1 PP=2 EP=1 DP=1 MBS=1 GBS=32"
 
-# PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True' \
 NNODES=${NNODES} \
 NODE_RANK=${NODE_RANK} \
 MASTER_ADDR=${MASTER_ADDR} \

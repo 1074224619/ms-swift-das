@@ -18,12 +18,12 @@ HOSTFILE="${hostfile_input}_slots"
 rm -f ${HOSTFILE}
 sed -n "1,${node_num}p" "${hostfile_input}" | sed 's/$/ slots=1/' > ${HOSTFILE}
 HOST="$(sed -n '1p' ${HOSTFILE} | awk -F ' ' '{print $1}')"
-SSH_PORT=${SSH_PORT:-29510}
+SSH_PORT=${SSH_PORT:-25950}
 
 # ===模型, 数据集和rccl配置===
-MODEL=${MODEL:-/public/opendas/DL_DATA/llm-models/qwen3/Qwen3-8B}
-DATASET=${DATASET:-/public/home/wangxj3/Downloads/model_datasets/datasets/oscar-en-10k/oscar-en-10k.jsonl}
-RCCLENV=${RCCLENV:-/public/home/wangxj3/Projects/ms-swift-das/examples/env.sh}
+MODEL=${MODEL:-Qwen3-8B}
+DATASET=${DATASET:-Chinese-DeepSeek-R1-Distill-data-110k-SFT/distill_r1_110k_sft.jsonl}
+RCCLENV=${RCCLENV:-rcclenv.sh}
 LOG_DIR=${LOG_DIR:-logs}
 mkdir -p ${LOG_DIR}
 
