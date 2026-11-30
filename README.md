@@ -9,5 +9,5 @@
 | qwen3 | 8B / 32B / 30B-A3B | √ | √ | √ | [examples/qwen3/guide.md](examples/qwen3/guide.md) |
 | qwen3_5 | 9B / 27B / 35B-A3B | √ | √ | √ | [examples/qwen3_5/guide.md](examples/qwen3_5/guide.md) |
 | qwen3_omni | 30B-A3B | √ | √ | √ | [examples/qwen3_omni/guide.md](examples/qwen3_omni/guide.md) |
-| glm | GLM-5.3-Flash | √ | √ | √ | 见脚本头注释 |
-| deepseek | DeepSeek-V4-Flash | √ | √ | √ | 见脚本头注释 |
+| glm | GLM-5.3-Flash | | | | 尚未测试 |
+| deepseek | DeepSeek-V4-Flash / V4.1-Flash | √ | √ | | [examples/deepseek/guide.md](examples/deepseek/guide.md)|

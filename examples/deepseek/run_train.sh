@@ -3,7 +3,7 @@
 # train_deepseek_<task>.sh。
 #
 # 用法：
-#   bash run_train.sh <hostfile> <node_num> [pretrain|sft|lora]
+#   bash run_train.sh <hostfile> <node_num> [pretrain|sft|lora|swe|sft_rand]
 # 例如：
 #   bash run_train.sh hosts.txt 2 sft
 #
@@ -12,20 +12,21 @@
 set -e
 set -o pipefail
 
-hostfile_input=${1:?用法: bash run_train.sh <hostfile> <node_num> [pretrain|sft|lora]}
-node_num=${2:?用法: bash run_train.sh <hostfile> <node_num> [pretrain|sft|lora]}
+hostfile_input=${1:?用法: bash run_train.sh <hostfile> <node_num> [pretrain|sft|lora|swe|sft_rand]}
+node_num=${2:?用法: bash run_train.sh <hostfile> <node_num> [pretrain|sft|lora|swe|sft_rand]}
 TASK=${3:-sft}
 
 case ${TASK} in
-    pretrain|sft|lora) ;;
-    *) echo "未知任务: ${TASK}（可选 pretrain / sft / lora）" >&2; exit 1 ;;
+    pretrain|sft|lora|swe|sft_rand) ;;
+    *) echo "未知任务: ${TASK}（可选 pretrain / sft / lora / swe / sft_rand）" >&2; exit 1 ;;
 esac
 
 script=train_deepseek_${TASK}.sh
 # 不设置时由各 train_deepseek_<task>.sh 使用自己的默认模型
 # （pretrain 默认 V4-Flash-Base，sft/lora 默认 V4-Flash）
-MODEL=${MODEL:-}
-RCCLENV=${RCCLENV:-/cfs/megatron-code/ms-swift/env.sh}
+MODEL=${MODEL:-DeepSeek-V4.1-Flash-1017-bf16}
+DATASET=${DATASET:-}
+RCCLENV=${RCCLENV:-examples/tools/rcclenv.sh}
 export RCCLENV
 LOG_DIR=${LOG_DIR:-logs}
 mkdir -p ${LOG_DIR}
@@ -40,5 +41,5 @@ mpirun -np ${node_num} --hostfile ${HOSTFILE} \
     --allow-run-as-root \
     --bind-to none \
     --mca plm_rsh_no_tree_spawn 1 \
-    --mca plm_rsh_args "-p ${SSH_PORT:-29511}" \
-    bash -c "bash ${script} ${node_num} ${HOST} ${MODEL}" 2>&1 | tee ${LOG_DIR}/${script}_$(date +%Y-%m-%d_%H:%M:%S).log
+    --mca plm_rsh_args "-p ${SSH_PORT:-25950}" \
+    bash -c "bash ${script} ${node_num} ${HOST} ${MODEL} ${DATASET} ${RCCLENV}" 2>&1 | tee ${LOG_DIR}/${script}_$(date +%Y-%m-%d_%H:%M:%S).log

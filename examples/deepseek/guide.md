@@ -45,6 +45,11 @@ docker run -it \
     1. 下载数据集: `modelscope download --dataset liucong/Chinese-DeepSeek-R1-Distill-data-110k-SFT --local_dir ./Chinese-DeepSeek-R1-Distill-data-110k-SFT`
     2. 直接将jsonl文本传给dataset即可 `--dataset Chinese-DeepSeek-R1-Distill-data-110k-SFT/distill_r1_110k_sft.jsonl`
 
+    长seq数据集(>128k)为例:
+    1. 下载数据集: `modelscope download --dataset nebius/SWE-rebench-openhands-trajectories trajectories.parquet --local_dir ./SWE-rebench-openhands-trajectories`
+    2. 处理数据集: `python examples/deepseek/prepare_swe_sft.py --input SWE-rebench-openhands-trajectories/trajectories.parquet --output SWE-rebench-openhands-trajectories/resolved.jsonl`
+    3. 直接将jsonl文本传给dataset即可 `--dataset SWE-rebench-openhands-trajectories/resolved.jsonl`
+
 - grpo/RL(暂无):
 
     以`DAPO-Math-17k`为例:
@@ -66,9 +71,6 @@ docker run -it \
 
 编辑rcclenv.sh文件, `vi examples/tools/rcclenv.sh`
 
-GPU_TARGETS="gfx938" make MPI=1 MPI_HOME=/opt/mpi HIP_HOME=/opt/dtk NCCL_HOME=/opt/dtk/rccl
-
-
 执行单机和多机rccltest
 - 单机
     ```
@@ -76,9 +78,11 @@ GPU_TARGETS="gfx938" make MPI=1 MPI_HOME=/opt/mpi HIP_HOME=/opt/dtk NCCL_HOME=/o
     bash test_rccl.sh single
     ```
 - 多机
+
+    需要先确保多机环境配好免密, 并开启免密端口 `/usr/sbin/sshd -p 25950`
     ```
     cd examples/tools
-    SSH_PORT=25901 bash test_rccl.sh multi path/to/hostfile
+    SSH_PORT=25950 bash test_rccl.sh multi path/to/hostfile
     ```
 
 ## 配置dsv4特定版本meatron-lm
@@ -90,19 +94,16 @@ dsv4需要特定版本的megatron-lm
 
 ### HCU 融合算子 patch
 
-`examples/deepseek` 下有两个针对 dsv41 分支的 HCU patch：
+`examples/deepseek` 下有针对 dsv41 分支的 HCU patch：
 
-| patch | 作用 | 依赖 |
+| patch | 作用 | 文件数|
 |---|---|---|
-| `megatron_hip_dsa_dsv41.patch` | 把 DSA 稀疏注意力的融合 kernel 后端从 cudnn-frontend 换成 HCU 的 `hip_dsa`：<br>1. `megatron/core/utils.py`：`dsa_kernel_backend` 的依赖检查由 `cudnn.DSA` 改为 `hip_dsa`；<br>2. `csa_utils/fused_sparse_attention.py`、`dsa_cudnn_kernels.py`：sparse fwd 由 `flash_mla_sparse_fwd` 改为 `hip_dsa.sparse_attn_forward` / `sparse_attn_fwd_indexer`，DSA 命名空间 import 由 `cudnn` 改为 `hip_dsa`（其余 `_DSA.<op>` 调用点不变）；<br>3. `transformer_config.py`：dsv41 新增校验里的 `from cudnn import DSA` 同步替换，避免开启融合时 import cudnn 报错 | `hip_dsa` 包；`flash_mla` 仍需可 import（`_ensure_flash_mla()` 未改动）；设备需满足代码里的 SM90+ 断言（`get_device_capability()[0] >= 9`） |
-| `megatron_hip_mhc_dsv41.patch` | 把 DSv4.1 的 mHC 融合算子接入 HCU 的 `fused_mhc`：`fused_mhc_kernels.py` 新增 HIP kernel 的 import 和 `is_hip_available()`，`fused_sinkhorn` / `fused_h_aggregate` / `fused_h_post_bda` / `fused_proj_rms_compute_h` 四个 dispatch 函数在 HIP 可用时优先调用 `FusedSinkhorn` / `FusedHAggregate` / `FusedHPostBDA` / `FusedProjRmsComputeH`，否则回退原 triton / cuTile / torch 实现；`mhc_single_pass=true`（`eps_inside_sqrt`）时该 kernel 不走 HIP、自动回退 | `fused_mhc` 包；未安装时 import 失败会静默回退（patch 等同于空操作，不影响训练） |
+| `megatron_local_changes.patch` | 把 DSA 稀疏注意力的融合 kernel 后端从 cudnn-frontend 换成 HCU 的 `hip_dsa`, 把 DSv4.1 的 mHC 融合算子接入 HCU 的 `fused_mhc`, optim和rope用到的一些shape修复| 11 |
 
 ```bash
 cd path/to/Megatron-LM      # dsv41-pr7224-engram-local
-git apply --check path/to/ms-swift-das/examples/deepseek/megatron_hip_dsa_dsv41.patch
-git apply         path/to/ms-swift-das/examples/deepseek/megatron_hip_dsa_dsv41.patch
-git apply --check path/to/ms-swift-das/examples/deepseek/megatron_hip_mhc_dsv41.patch
-git apply         path/to/ms-swift-das/examples/deepseek/megatron_hip_mhc_dsv41.patch
+git apply --check path/to/ms-swift-das/examples/deepseek/megatron_local_changes.patch
+git apply         path/to/ms-swift-das/examples/deepseek/megatron_local_changes.patch
 ```
 
 **训练时需打开对应开关**（ms-swift 默认关闭，不打开的话 patch 不生效）：
@@ -115,26 +116,17 @@ git apply         path/to/ms-swift-das/examples/deepseek/megatron_hip_mhc_dsv41.
 ## 启动训练
 
 通过run_train.sh启动训练, 参数设置通常为:
-`MODEL=模型路径 DATASET=数据集路径 RCCLENV=rcclenv.sh路径 MODEL_KEY=训练脚本 bash run_train.sh hosfile路径 节点数 训练方案`
-
-MODEL=/mnt/yusong/models/DeepSeek-V4.1-Flash-1017-bf16 DATASET= RCCLENV=/mnt/wangxiangjie/ms-swift-das/examples/tools/rcclenv.sh bash run_train.sh hostfile 16 sft
-
-- 预训练:
-    
-    以qwen3 8b为例: `MODEL=path/to/Qwen3-8B DATASET=path/to/oscar-en-10k.jsonl RCCLENV=/path/to/rcclenv.sh MODEL_KEY=qwen3_8b bash run_train.sh hostfile 1 pretrain`
+`SSH_PORT=开放的端口 MODEL=模型路径 DATASET=数据集路径 RCCLENV=rcclenv.sh路径 bash run_train.sh hosfile路径 节点数 训练方案`
 
 - sft:
 
-    以qwen3 8b为例: `MODEL=path/to/Qwen3-8B DATASET=path/to/Chinese-DeepSeek-R1-Distill-data-110k-SFT/distill_r1_110k_sft.jsonl RCCLENV=/path/to/rcclenv.sh MODEL_KEY=qwen3_8b bash run_train.sh hostfile 1 sft`
+    以SWE数据集为例: `MODEL=path/to/DeepSeek-V4.1-Flash-1017 DATASET=path/to/SWE-rebench-openhands-trajectories/resolved.jsonl RCCLENV=/path/to/rcclenv.sh bash run_train.sh hostfile 16 swe`
 
-- lora:
-
-    以qwen3 30ba3b为例: `MODEL=path/to/Qwen3-30B-A3B DATASET=path/to/Chinese-DeepSeek-R1-Distill-data-110k-SFT/distill_r1_110k_sft.jsonl RCCLENV=/path/to/rcclenv.sh MODEL_KEY=qwen3_30ba3b bash run_train.sh hostfile 1 lora`
 
 ## 简单调参
 ms-swift自有参数和megatron-lm参数相互搭配组合, 
 - ms-swift在swift/megatron/arguments/megatron_args.py中定义参数
-- 对于没有定义的, 可以通过megatron_extra_kwargs直接映射到transformerconfig
+- 对于没有定义的, 可以通过--megatron_extra_kwargs直接映射到transformerconfig
 
 常见的参数设置方法如下所示:
 
