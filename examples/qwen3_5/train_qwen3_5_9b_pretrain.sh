@@ -46,7 +46,6 @@ echo "[qwen3.5-9b-pretrain] model=${MODEL} nodes=${NNODES} TP=2 CP=1 PP=1 DP=4 M
 # 输出目录存在旧 checkpoint 时 Megatron 会自动续训；需要强制从零开始时取消下一行注释。
 rm -rf ${OUTPUT_DIR}
 
-# PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True' \
 NNODES=${NNODES} \
 NODE_RANK=${NODE_RANK} \
 MASTER_ADDR=${MASTER_ADDR} \

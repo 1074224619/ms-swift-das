@@ -40,7 +40,6 @@ export SKIP_MULTIMODAL_MTP_VALIDATION=1
 
 echo "[qwen3.5-9b-lora] model=${MODEL} nodes=${NNODES} TP=2 CP=1 PP=1 DP=4 MBS=1 GBS=32"
 
-# PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True' \
 NNODES=${NNODES} \
 NODE_RANK=${NODE_RANK} \
 MASTER_ADDR=${MASTER_ADDR} \

@@ -97,6 +97,13 @@ docker run -it \
 
     以qwen3 30ba3b为例: `MODEL=path/to/Qwen3.5-35B-A3B DATASET=path/to/Chinese-DeepSeek-R1-Distill-data-110k-SFT/distill_r1_110k_sft.jsonl RCCLENV=/path/to/rcclenv.sh MODEL_KEY=qwen3_5_35ba3b bash run_train.sh hostfile 1 lora`
 
+## 抓取trace
+ms-swift通过callback方式在训练中插入代码, 无需修改 ms-swift 源码. 使用方式参考train_qwen3_5_9b_pretrain.sh的示例:
+```python
+--external_plugins ../plugin/torch_profiler_plugin.py \
+--callbacks torch_profiler 
+```
+
 ## 简单调参
 ms-swift自有参数和megatron-lm参数相互搭配组合, 
 - ms-swift在swift/megatron/arguments/megatron_args.py中定义参数
