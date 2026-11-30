@@ -39,17 +39,15 @@ OUTPUT_DIR=${OUTPUT_DIR:-megatron_output/GLM-5.3-Flash-pretrain}
 if [ -f /opt/dtk/env.sh ]; then
     source /opt/dtk/env.sh
 fi
-RCCLENV=${RCCLENV:-/cfs/megatron-code/ms-swift/env.sh}
+RCCLENV=${RCCLENV:-env.sh}
 if [ -f "${RCCLENV}" ]; then
     source "${RCCLENV}"
 fi
 
-# HCU 环境建议，参考 ms-swift/docs/source/BestPractices/AMD-support.md
 export GPU_MAX_HW_QUEUES=4
 export NVTE_USE_HIPBLASLT_GROUPEDGEMM=1
 export HSA_NO_SCRATCH_RECLAIM=1
 
-PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True' \
 NNODES=${NNODES} \
 NODE_RANK=${OMPI_COMM_WORLD_RANK:-0} \
 MASTER_ADDR=${MASTER_ADDR} \

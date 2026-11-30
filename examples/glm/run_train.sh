@@ -23,7 +23,7 @@ esac
 
 script=train_glm_${TASK}.sh
 MODEL=${MODEL:-ZhipuAI/GLM-5.3-Flash}
-RCCLENV=${RCCLENV:-/cfs/megatron-code/ms-swift/env.sh}
+RCCLENV=${RCCLENV:-rcclenv.sh}
 export RCCLENV
 LOG_DIR=${LOG_DIR:-logs}
 mkdir -p ${LOG_DIR}
