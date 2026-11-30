@@ -27,7 +27,7 @@ MEGATRON_PATH=$( dirname $( dirname ${CURRENT_DIR}))
 
 # Those variables need to modify
 RCCL_TESTS=${RCCL_TESTS:-/opt/rccl-test/build}                # rccl-tests 编译产物目录
-DTK_ENV=${DTK_ENV:-""}                                        # where env.sh of dtk
+DTK_ENV=${DTK_ENV:-/opt/dtk/env.sh}                                        # where env.sh of dtk
 NCCL_ENV=${NCCL_ENV:-rcclenv.sh}    # NCCL/RCCL 环境变量
 
 # Those variables no need to modify
@@ -125,6 +125,19 @@ run_multi() {
         rsh_args=(--mca plm_rsh_args "-p ${SSH_PORT}")
         log_info "ssh port: ${SSH_PORT}"
     fi
+    # 每个节点各自 source 环境（与 test.sh 的做法一致），而不是只从本节点
+    # 转发一份固定白名单。
+    # 注意: -c 的字符串里不要出现双引号，OpenMPI 拼远端命令行时会原样透传，
+    #       内层双引号会破坏引号配对(实测报 unexpected EOF)。
+    local remote_cmd=""
+    [ -n "${DTK_ENV}" ] && remote_cmd="source '${DTK_ENV}' || exit 1; "
+    remote_cmd+="source '${NCCL_ENV}' || exit 1; "
+    [ -n "${IFNAME}" ] && remote_cmd+="export NCCL_SOCKET_IFNAME='${IFNAME}' GLOO_SOCKET_IFNAME='${IFNAME}'; "
+    remote_cmd+="exec '${BIN}' -b '${MINBYTES}' -e '${MAXBYTES}' -f '${STEPFACTOR}' -n '${ITERS}' -w '${WARMUP}' -c '${CHECK}'"
+    local _a
+    for _a in "$@"; do remote_cmd+=" $(printf '%q' "${_a}")"; done
+
+    log_info "remote cmd: ${remote_cmd}"
 
     mpirun --allow-run-as-root \
            -np ${np} \
@@ -135,20 +148,8 @@ run_multi() {
            -x LD_LIBRARY_PATH \
            -x ROCM_PATH \
            -x PATH \
-           -x NCCL_SOCKET_IFNAME=${NCCL_SOCKET_IFNAME} \
-           -x NCCL_IB_HCA \
-           -x NCCL_ALGO \
-           -x NCCL_NET_GDR_LEVEL \
-           -x NCCL_NET_GDR_READ \
-           -x RCCL_SDMA_COPY_ENABLE \
            -x NCCL_DEBUG=${NCCL_DEBUG:-WARN} \
-           ${BIN} -b ${MINBYTES} \
-                  -e ${MAXBYTES} \
-                  -f ${STEPFACTOR} \
-                  -n ${ITERS} \
-                  -w ${WARMUP} \
-                  -c ${CHECK} \
-                  "$@"
+           bash -c "${remote_cmd}"
     local ret=$?
     rm -f ${mpi_hostfile}
     return ${ret}

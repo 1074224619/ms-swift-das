@@ -21,14 +21,15 @@ set -e
 
 NNODES=${1:-1}
 MASTER_ADDR=${2:-127.0.0.1}
-MODEL=${3:-/public/home/wangxj3/Downloads/model_datasets/models/Qwen3-Omni-30B-A3B-Instruct}
+MODEL=${3:-Qwen3-Omni-30B-A3B-Instruct}
 
 NPROC_PER_NODE=${NPROC_PER_NODE:-8}
 HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}
 OUTPUT_DIR=${OUTPUT_DIR:-megatron_output/Qwen3-Omni-30B-A3B-Instruct-lora}
 
+RCCLENV=${RCCLENV:-tools/rcclenv.sh}
 # VeOmni 数据集目录（数据集中的 images/videos 为相对路径，以该目录为根）
-DATA_DIR=${DATA_DIR:-/public/home/wangxj3/Downloads/model_datasets/datasets/VeOmni}
+DATA_DIR=${DATA_DIR:-VeOmni}
 # 各数据集采样条数，可按配比调整
 SHAREGPT4V_N=${SHAREGPT4V_N:-10000}
 TULU_N=${TULU_N:-5000}
@@ -37,14 +38,12 @@ VIDEO_N=${VIDEO_N:-5753}
 source /opt/dtk/env.sh
 source "${RCCLENV}"
 
-# HCU 环境建议，参考 ms-swift/docs/source/BestPractices/AMD-support.md
 export GPU_MAX_HW_QUEUES=4
 export NVTE_USE_HIPBLASLT_GROUPEDGEMM=1
 export HSA_NO_SCRATCH_RECLAIM=1
 # 相对路径的多媒体文件以 DATA_DIR 为根, ms-swift会自动读取(ms-swift/swift/template/base.py#L227)
 export ROOT_IMAGE_DIR="${DATA_DIR}"
 
-PYTORCH_CUDA_ALLOC_CONF='expandable_segments:True' \
 NNODES=${NNODES} \
 NODE_RANK=${OMPI_COMM_WORLD_RANK:-0} \
 MASTER_ADDR=${MASTER_ADDR} \

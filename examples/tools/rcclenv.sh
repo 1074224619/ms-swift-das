@@ -13,9 +13,8 @@ export RCCL_SDMA_COPY_ENABLE=0
 
 export NCCL_PXN_DISABLE=1
 
-# Project root computed from this file's own location (skills/common/env.sh),
-# so this works regardless of where the project is checked out.
-# export PYTHONPATH=${_env_sh_root}/frameworks/Megatron-LM-das/3rdparty/Megatron-LM:$PYTHONPATH
+# this works regardless of where the project is checked out.
+# export PYTHONPATH=/path/to/Megatron-LM:$PYTHONPATH
 export TRITON_HOME=/tmp
 
 
@@ -90,9 +89,6 @@ case "$IB_TYPE" in
       fi
       unset _detected_hca
     fi
-    export UCX_NET_DEVICES=${NCCL_IB_HCA}
-    # echo $NCCL_IB_HCA
-    # export ROCSHMEM_ALLOWED_IBV_DEVICES=mlx5_2,mlx5_3,mlx5_4,mlx5_5,mlx5_6,mlx5_7,mlx5_8,mlx5_9
     ;;
   shca)
     # Same auto-detect approach as mlnx above: ask `ibstatus` which shca ports are

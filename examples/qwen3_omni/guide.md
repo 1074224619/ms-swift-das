@@ -167,8 +167,6 @@ pip install decord   # 视频解码；缺了它视频样本会被丢弃（容器
     MODEL=/path/to/Qwen3-Omni-30B-A3B-Instruct DATA_DIR=/path/to/VeOmni RCCLENV=/path/to/rcclenv.sh bash run_train.sh hostfile 1 lora
     ```
 
-MODEL=/public/home/wangxj3/Downloads/model_datasets/models/Qwen3-Omni-30B-A3B-Instruct DATA_DIR=/public/home/wangxj3/Downloads/model_datasets/datasets/VeOmni RCCLENV=/public/home/wangxj3/Projects/ms-swift-das/examples/tools/rcclenv.sh bash run_train.sh hostfile 1 lora
-
 日志中告警信息解释:
 - 零星出现 `module 'torchvision.io' has no attribute 'read_video'`：`decord` 对个别损坏/编码不支持的视频解码失败（`DECORDError: avcodec_send_packet ...`）后回退到 torchvision 的报错，该样本会按数据集错误被丢弃（VeOmni 全量约 1% 的视频），属于坏样本，不是环境缺少依赖。
 
